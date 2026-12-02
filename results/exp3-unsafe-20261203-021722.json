@@ -1,0 +1,53 @@
+{
+  "timestamp": "20261203-021722",
+  "settings": {
+    "url": "http://127.0.0.1:8080",
+    "requests": 1000,
+    "concurrency": 1000,
+    "stock": 100,
+    "duplicates": 0,
+    "endpoint": "/api/buy-unsafe",
+    "timeout": 60.0
+  },
+  "burst_seconds": 3.141,
+  "latency_ms": {
+    "p50": 2680.1,
+    "p95": 2999.5,
+    "max": 3119.9
+  },
+  "responses": {
+    "success": 232,
+    "error:busy": 168,
+    "sold_out": 600
+  },
+  "duplicate_resends": {},
+  "successes_by_instance": {
+    "local-DESKTOP-HQEO3MO": 232
+  },
+  "db_stats": {
+    "distinct_request_ids": 232,
+    "initial_stock": 100,
+    "instance_id": "local-DESKTOP-HQEO3MO",
+    "no_duplicate_orders": true,
+    "no_negative_stock": true,
+    "orders_by_instance": [
+      {
+        "instance_id": "local-DESKTOP-HQEO3MO",
+        "orders": 232
+      }
+    ],
+    "orders_plus_stock_equals_initial": false,
+    "oversold": 132,
+    "product_id": 1,
+    "remaining_stock": 0,
+    "successful_orders": 232
+  },
+  "checks": {
+    "orders_le_initial_stock": false,
+    "no_negative_stock": true,
+    "orders_plus_stock_equals_initial": false,
+    "no_duplicate_orders": true,
+    "client_success_matches_db": true
+  },
+  "passed": false
+}

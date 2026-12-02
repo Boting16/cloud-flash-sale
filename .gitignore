@@ -1,0 +1,16 @@
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets - never commit passwords, tokens or keys
+.env
+*.env
+*.pem
+*.ppk
+
+# Editor / OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
