@@ -9,6 +9,14 @@ Endpoints
                                Disabled unless ENABLE_UNSAFE=1
   GET  /api/stats              Order count / remaining stock / consistency check
   POST /admin/reset            Reset stock and delete all orders (requires X-Admin-Token header)
+  GET  /                       Live demo page: flash-sale UI + real-time system monitor
+  GET  /api/dashboard          JSON used by the demo page (stock, consistency, live EC2 instances)
+
+Live instance monitor
+  Every worker process writes a heartbeat row (instance_id, AZ, requests served,
+  recent requests/second) into the instance_heartbeats table every
+  HEARTBEAT_SECONDS. Private EC2 instances cannot call AWS APIs (no internet
+  access), so the database is used to discover which instances are alive.
 
 Configuration (environment variables)
   DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
@@ -17,18 +25,20 @@ Configuration (environment variables)
   ENABLE_UNSAFE   "1" to enable /api/buy-unsafe (default off)
   APP_HOST        bind address for the development server (default 127.0.0.1 = this computer only)
   APP_PORT        port for the development server (default 8080)
+  HEARTBEAT_SECONDS  heartbeat interval in seconds (default 5)
 
-Compatible with Python 3.9+ (Amazon Linux 2023 ships Python 3.9).
+Compatible with Python 3.9+.
 """
 
 import os
 import socket
+import threading
 import time
 import urllib.request
 
 import pymysql
 from dbutils.pooled_db import PooledDB
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -43,6 +53,8 @@ ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
 ENABLE_UNSAFE = os.environ.get("ENABLE_UNSAFE", "0") == "1"
 APP_HOST = os.environ.get("APP_HOST", "127.0.0.1")
 APP_PORT = int(os.environ.get("APP_PORT", "8080"))
+HEARTBEAT_SECONDS = float(os.environ.get("HEARTBEAT_SECONDS", "5"))
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 # MySQL error codes we handle explicitly
 ER_DUP_ENTRY = 1062          # UNIQUE key violation (duplicate request_id)
@@ -53,25 +65,38 @@ ER_LOCK_DEADLOCK = 1213      # deadlock detected, transaction rolled back
 # ---------------------------------------------------------------------------
 # Instance identity: which EC2 handled this request?
 # ---------------------------------------------------------------------------
+def _imds(path):
+    """Read one EC2 instance-metadata value via IMDSv2 (raises when not on EC2)."""
+    token_req = urllib.request.Request(
+        "http://169.254.169.254/latest/api/token",
+        method="PUT",
+        headers={"X-aws-ec2-metadata-token-ttl-seconds": "300"},
+    )
+    token = urllib.request.urlopen(token_req, timeout=0.5).read().decode()
+    req = urllib.request.Request(
+        "http://169.254.169.254/latest/meta-data/" + path,
+        headers={"X-aws-ec2-metadata-token": token},
+    )
+    return urllib.request.urlopen(req, timeout=0.5).read().decode()
+
+
 def get_instance_id():
-    """Read the EC2 instance-id via IMDSv2; fall back to the hostname when not on EC2."""
+    """EC2 instance-id, or the hostname when not running on EC2."""
     try:
-        token_req = urllib.request.Request(
-            "http://169.254.169.254/latest/api/token",
-            method="PUT",
-            headers={"X-aws-ec2-metadata-token-ttl-seconds": "300"},
-        )
-        token = urllib.request.urlopen(token_req, timeout=0.5).read().decode()
-        id_req = urllib.request.Request(
-            "http://169.254.169.254/latest/meta-data/instance-id",
-            headers={"X-aws-ec2-metadata-token": token},
-        )
-        return urllib.request.urlopen(id_req, timeout=0.5).read().decode()
+        return _imds("instance-id")
     except Exception:
         return "local-" + socket.gethostname()[:20]
 
 
+def get_availability_zone():
+    try:
+        return _imds("placement/availability-zone")
+    except Exception:
+        return "local"
+
+
 INSTANCE_ID = get_instance_id()
+AVAILABILITY_ZONE = get_availability_zone()
 
 # ---------------------------------------------------------------------------
 # Database connection pool
@@ -93,7 +118,67 @@ pool = PooledDB(
     cursorclass=pymysql.cursors.DictCursor,
 )
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=None)
+
+# ---------------------------------------------------------------------------
+# Request counter + heartbeat (feeds the live instance monitor on the demo page)
+# ---------------------------------------------------------------------------
+# Monitoring traffic is excluded so the numbers reflect real user/load-test traffic.
+_NOT_COUNTED = ("/health", "/api/dashboard", "/", "/favicon.ico")
+_counter_lock = threading.Lock()
+_requests_served = 0
+_worker_started = time.time()
+
+
+@app.after_request
+def count_request(response):
+    global _requests_served
+    if request.path not in _NOT_COUNTED:
+        with _counter_lock:
+            _requests_served += 1
+    return response
+
+
+def _heartbeat_loop():
+    """Every HEARTBEAT_SECONDS, upsert this worker's row in instance_heartbeats.
+
+    Uses a short-lived connection (opened and closed each time) so the heartbeat
+    never takes a connection away from the request pool and does not hold an
+    extra RDS connection open permanently.
+    """
+    pid = os.getpid()
+    last_count, last_time = 0, time.time()
+    while True:
+        time.sleep(HEARTBEAT_SECONDS)
+        now = time.time()
+        with _counter_lock:
+            count = _requests_served
+        rps = (count - last_count) / max(now - last_time, 0.001)
+        last_count, last_time = count, now
+        try:
+            conn = pymysql.connect(host=DB_HOST, port=DB_PORT, user=DB_USER,
+                                   password=DB_PASSWORD, database=DB_NAME,
+                                   connect_timeout=3, autocommit=True)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO instance_heartbeats "
+                        "(instance_id, worker_pid, az, started_at, last_seen, "
+                        " requests_served, recent_rps) "
+                        "VALUES (%s, %s, %s, FROM_UNIXTIME(%s), NOW(3), %s, %s) "
+                        "ON DUPLICATE KEY UPDATE last_seen = NOW(3), "
+                        " requests_served = VALUES(requests_served), "
+                        " recent_rps = VALUES(recent_rps), az = VALUES(az)",
+                        (INSTANCE_ID, pid, AVAILABILITY_ZONE, _worker_started,
+                         count, round(rps, 2)),
+                    )
+            finally:
+                conn.close()
+        except Exception:
+            pass  # monitoring must never break the application
+
+
+threading.Thread(target=_heartbeat_loop, name="heartbeat", daemon=True).start()
 
 
 def error(status, code, message):
@@ -337,6 +422,93 @@ def stats():
         "no_duplicate_orders": orders == int(o["distinct_requests"]),
         "orders_by_instance": by_instance,
         "instance_id": INSTANCE_ID,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Demo page + dashboard data
+# ---------------------------------------------------------------------------
+@app.get("/")
+def demo_page():
+    return send_from_directory(STATIC_DIR, "index.html")
+
+
+@app.get("/api/dashboard")
+def dashboard():
+    """Everything the demo page shows, in one request (polled about once per second)."""
+    product_id = request.args.get("product_id", 1, type=int)
+    conn = pool.connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT product_id, name, price, stock, initial_stock "
+                        "FROM products WHERE product_id = %s", (product_id,))
+            p = cur.fetchone()
+            cur.execute(
+                "SELECT COUNT(*) AS orders, COUNT(DISTINCT request_id) AS distinct_requests "
+                "FROM orders WHERE product_id = %s", (product_id,))
+            o = cur.fetchone()
+            cur.execute(
+                "SELECT instance_id, COUNT(*) AS orders FROM orders "
+                "WHERE product_id = %s GROUP BY instance_id ORDER BY instance_id",
+                (product_id,))
+            by_instance = cur.fetchall()
+            # One row per instance: aggregate its worker processes.
+            cur.execute(
+                "SELECT instance_id, MAX(az) AS az, "
+                " MIN(UNIX_TIMESTAMP(started_at)) AS started_at, "
+                " SUM(requests_served) AS requests_served, "
+                " SUM(CASE WHEN last_seen >= NOW(3) - INTERVAL %s SECOND "
+                "     THEN recent_rps ELSE 0 END) AS rps, "
+                " MIN(TIMESTAMPDIFF(MICROSECOND, last_seen, NOW(3))) / 1000000 AS age_s, "
+                " COUNT(*) AS workers "
+                "FROM instance_heartbeats "
+                "WHERE last_seen >= NOW(3) - INTERVAL 10 MINUTE "
+                "GROUP BY instance_id ORDER BY MIN(started_at)",
+                (HEARTBEAT_SECONDS * 3,))
+            beats = cur.fetchall()
+            cur.execute("SELECT UNIX_TIMESTAMP(NOW(3)) AS now")
+            db_now = float(cur.fetchone()["now"])
+        conn.commit()
+    finally:
+        conn.close()
+    if p is None:
+        return error(404, "not_found", "product not found")
+
+    alive_after = HEARTBEAT_SECONDS * 3  # missed 3 heartbeats -> offline
+    instances = []
+    for b in beats:
+        age = float(b["age_s"])
+        instances.append({
+            "instance_id": b["instance_id"],
+            "az": b["az"],
+            "status": "alive" if age <= alive_after else "offline",
+            "last_seen_s": round(age, 1),
+            "uptime_s": round(db_now - float(b["started_at"]), 0),
+            "requests_served": int(b["requests_served"]),
+            "rps": round(float(b["rps"]), 1),
+            "workers": int(b["workers"]),
+        })
+
+    orders = int(o["orders"])
+    stock = int(p["stock"])
+    initial = int(p["initial_stock"])
+    return jsonify({
+        "product": {"product_id": p["product_id"], "name": p["name"],
+                    "price": float(p["price"])},
+        "initial_stock": initial,
+        "remaining_stock": stock,
+        "successful_orders": orders,
+        "oversold": max(0, orders - initial),
+        "orders_plus_stock_equals_initial": orders + stock == initial,
+        "no_negative_stock": stock >= 0,
+        "no_duplicate_orders": orders == int(o["distinct_requests"]),
+        "orders_by_instance": [{"instance_id": r["instance_id"], "orders": int(r["orders"])}
+                               for r in by_instance],
+        "instances": instances,
+        "alive_instances": sum(1 for i in instances if i["status"] == "alive"),
+        "unsafe_enabled": ENABLE_UNSAFE,
+        "served_by": {"instance_id": INSTANCE_ID, "az": AVAILABILITY_ZONE},
+        "heartbeat_seconds": HEARTBEAT_SECONDS,
     })
 
 

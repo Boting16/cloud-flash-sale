@@ -1,5 +1,6 @@
 -- Cloud Flash Sale System - Database Schema
 -- 注意：執行此檔案會刪除並重建資料表，所有訂單資料都會被清除
+-- (For an existing database, run schema_heartbeat.sql instead to add only the v2 table.)
 
 CREATE DATABASE IF NOT EXISTS flashsale
   DEFAULT CHARACTER SET utf8mb4
@@ -7,6 +8,7 @@ CREATE DATABASE IF NOT EXISTS flashsale
 
 USE flashsale;
 
+DROP TABLE IF EXISTS instance_heartbeats;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS products;
 
@@ -33,6 +35,19 @@ CREATE TABLE orders (
   UNIQUE KEY uk_request_id (request_id),
   KEY idx_product_id (product_id),
   CONSTRAINT fk_orders_product FOREIGN KEY (product_id) REFERENCES products (product_id)
+) ENGINE=InnoDB;
+
+-- v2：即時 EC2 監控（每個 worker 每 5 秒寫入一次心跳）
+CREATE TABLE instance_heartbeats (
+  instance_id     VARCHAR(32)  NOT NULL,
+  worker_pid      INT          NOT NULL,
+  az              VARCHAR(32)  NOT NULL,
+  started_at      TIMESTAMP(3) NOT NULL,
+  last_seen       TIMESTAMP(3) NOT NULL,
+  requests_served BIGINT       NOT NULL DEFAULT 0,
+  recent_rps      DOUBLE       NOT NULL DEFAULT 0,
+  PRIMARY KEY (instance_id, worker_pid),
+  KEY idx_last_seen (last_seen)
 ) ENGINE=InnoDB;
 
 -- 初始資料：限量商品，庫存 100

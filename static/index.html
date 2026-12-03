@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Flash Sale — live</title>
+<style>
+  :root {
+    --paper: #EDF0F3;
+    --panel: #FFFFFF;
+    --ink: #1B2A41;
+    --ink-soft: #5B6B80;
+    --line: #D3DAE2;
+    --sticker: #FFC93C;
+    --az-a: #1E9E8F;      /* us-east-1a */
+    --az-b: #6A5AE0;      /* us-east-1b */
+    --az-x: #9AA6B4;      /* unknown / local */
+    --ok: #1F9D55;
+    --bad: #D7263D;
+    --display: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+    --body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.5 var(--body);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+    padding: 14px 28px; background: var(--ink); color: #fff;
+  }
+  .brand { font: 600 22px/1 var(--display); letter-spacing: .01em; margin: 0; }
+  .stack { color: #AFC0D6; font-size: 13px; }
+  .live { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+  .live.down .dot { background: var(--bad); }
+  .servedby b { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---------- layout ---------- */
+  main {
+    display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 20px; padding: 20px 28px 32px; max-width: 1440px; margin: 0 auto;
+  }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 22px 24px; }
+  h2 { font: 600 19px/1.2 var(--display); margin: 0 0 4px; }
+  .sub { color: var(--ink-soft); font-size: 13px; margin: 0 0 16px; max-width: 70ch; }
+
+  /* ---------- sale floor ---------- */
+  .product { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 16px; }
+  .product h1 { font: 600 34px/1.05 var(--display); margin: 0; }
+  .price { font: 500 20px/1 var(--display); color: var(--ink-soft); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .sticker {
+    background: var(--sticker); color: var(--ink);
+    border-radius: 50%; width: 148px; height: 148px;
+    display: grid; place-content: center; text-align: center;
+    transform: rotate(-7deg); box-shadow: 0 2px 0 rgba(27,42,65,.25);
+  }
+  .sticker .num { font: 700 58px/0.9 var(--display); font-variant-numeric: tabular-nums; }
+  .sticker .cap { font-size: 13px; font-weight: 600; margin-top: 4px; }
+  .sticker.zero { background: var(--ink); color: #fff; }
+
+  .grid-wrap { margin-top: 22px; }
+  .units { display: grid; grid-template-columns: repeat(20, 1fr); gap: 4px; }
+  .unit { aspect-ratio: 1; border-radius: 3px; background: #E3E8EE; border: 1px solid #D6DDE5; }
+  .unit.a { background: var(--az-a); border-color: var(--az-a); }
+  .unit.b { background: var(--az-b); border-color: var(--az-b); }
+  .unit.x { background: var(--az-x); border-color: var(--az-x); }
+  .overflow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .overflow .unit { width: calc((100% - 19 * 4px) / 20); background: var(--bad); border-color: var(--bad); }
+  .oversold-note { color: var(--bad); font-weight: 600; margin: 8px 0 0; }
+  .bigstock { height: 14px; background: #E3E8EE; border-radius: 7px; overflow: hidden; }
+  .bigstock > div { height: 100%; background: var(--ink); width: 100%; transition: width .4s ease; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+  .buy-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }
+  .btn {
+    border: 0; border-radius: 6px; padding: 14px 26px; cursor: pointer;
+    font: 600 18px/1 var(--display); background: var(--ink); color: #fff;
+  }
+  .btn:hover { background: #26395A; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--ink); font-size: 15px; padding: 12px 18px; }
+  .btn.ghost:hover { background: #E3E8EE; }
+  .unsafe { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--bad); }
+
+  .receipt {
+    margin-top: 18px; border-left: 4px solid var(--line); padding: 10px 14px; background: #F6F8FA;
+    min-height: 48px; max-width: 70ch;
+  }
+  .receipt.success { border-color: var(--ok); }
+  .receipt.duplicate { border-color: var(--az-b); }
+  .receipt.sold_out { border-color: var(--ink-soft); }
+  .receipt.error { border-color: var(--bad); }
+  .receipt strong { font-family: var(--display); font-size: 17px; font-weight: 600; display: block; }
+  .receipt .detail { color: var(--ink-soft); font-size: 14px; }
+
+  /* ---------- checks ---------- */
+  .checks { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 6px; }
+  .checks li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-content: center; color: #fff; font-weight: 700; font-size: 13px; flex: none; }
+  .mark.ok { background: var(--ok); }
+  .mark.bad { background: var(--bad); }
+  .counts { display: flex; gap: 28px; margin-top: 18px; flex-wrap: wrap; }
+  .count .v { font: 600 30px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .count .k { color: var(--ink-soft); font-size: 13px; }
+  .count.bad .v { color: var(--bad); }
+
+  /* ---------- system monitor ---------- */
+  .monitor-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .alive-count { font: 600 44px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .alive-count small { font: 500 15px/1 var(--body); color: var(--ink-soft); margin-left: 6px; }
+  .azs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .az { border-top: 4px solid var(--az-x); padding-top: 10px; min-height: 120px; }
+  .az.a { border-color: var(--az-a); }
+  .az.b { border-color: var(--az-b); }
+  .az h3 { font: 600 16px/1.2 var(--display); margin: 0 0 10px; }
+  .az h3 span { color: var(--ink-soft); font: 400 13px var(--body); margin-left: 6px; }
+  .inst { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .inst:last-child { border-bottom: 0; }
+  .inst .id { font: 600 15px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+  .inst .meta { font-size: 12.5px; color: var(--ink-soft); }
+  .inst .rps { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .inst .bar { flex: 1; height: 8px; background: #E3E8EE; border-radius: 4px; overflow: hidden; }
+  .inst .bar > div { height: 100%; width: 0; transition: width .6s ease; }
+  .az.a .inst .bar > div { background: var(--az-a); }
+  .az.b .inst .bar > div { background: var(--az-b); }
+  .az.x .inst .bar > div { background: var(--az-x); }
+  .inst .rps span { font: 600 14px/1 var(--display); min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+  .inst.offline { opacity: .55; }
+  .inst.offline .id { text-decoration: line-through; }
+  .inst.offline .meta { color: var(--bad); }
+  .inst.fresh { animation: arrive 1.6s ease-out; }
+  @keyframes arrive { from { background: #FFF3C4; } to { background: transparent; } }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+
+  .chart-box { margin-top: 22px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .chart-head .v { font: 600 22px/1 var(--display); font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; height: 120px; display: block; margin-top: 8px; }
+
+  .reset { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .reset h2 { font-size: 16px; }
+  .reset form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .reset label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+  .reset input { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; width: 180px; color: var(--ink); }
+  .reset input[type=number] { width: 110px; }
+  .reset .msg { font-size: 13px; margin: 8px 0 0; min-height: 20px; }
+  .reset .msg.ok { color: var(--ok); }
+  .reset .msg.bad { color: var(--bad); }
+  footer { color: var(--ink-soft); font-size: 12.5px; padding: 0 28px 24px; max-width: 1440px; margin: 0 auto; }
+
+  @media (max-width: 960px) {
+    main { grid-template-columns: 1fr; padding: 16px; }
+    .topbar { padding: 12px 16px; }
+    .live { margin-left: 0; }
+  }
+  @media (max-width: 520px) {
+    .azs { grid-template-columns: 1fr; }
+    .sticker { width: 116px; height: 116px; }
+    .sticker .num { font-size: 44px; }
+    .product h1 { font-size: 26px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <p class="brand">Cloud Flash Sale</p>
+  <span class="stack">Application Load Balancer, EC2 Auto Scaling, RDS MySQL</span>
+  <div class="live" id="live" role="status" aria-live="polite">
+    <span class="dot" aria-hidden="true"></span>
+    <span id="liveText">Connecting…</span>
+    <span class="servedby" id="servedBy"></span>
+  </div>
+</header>
+
+<main>
+  <!-- ================= Sale floor ================= -->
+  <section class="panel" aria-labelledby="saleTitle">
+    <div class="product">
+      <div>
+        <h1 id="productName">Limited Edition Sneakers</h1>
+        <div class="price" id="price">NT$ 2,999</div>
+      </div>
+      <div class="sticker" id="sticker" aria-label="Units left">
+        <div class="num" id="stockNum">–</div>
+        <div class="cap">left</div>
+      </div>
+    </div>
+
+    <div class="grid-wrap">
+      <h2 id="saleTitle">Sold units</h2>
+      <p class="sub" id="gridSub">Each square is one unit. Sold units are coloured by the availability zone of the EC2 server that sold it.</p>
+      <div id="unitsArea"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="buy-row">
+      <button class="btn" id="buyBtn" type="button">Buy now</button>
+      <button class="btn ghost" id="resendBtn" type="button" disabled
+              title="Sends the previous request again with the same request ID">Send the same request again</button>
+      <label class="unsafe" id="unsafeWrap" hidden>
+        <input type="checkbox" id="unsafeToggle"> Use the unsafe endpoint (Exp 3 comparison)
+      </label>
+    </div>
+    <div class="receipt" id="receipt" aria-live="polite">
+      <strong>Ready</strong>
+      <span class="detail">Press Buy now. The receipt shows which EC2 server handled your order.</span>
+    </div>
+
+    <div class="counts">
+      <div class="count"><div class="v" id="ordersNum">–</div><div class="k">successful orders</div></div>
+      <div class="count"><div class="v" id="initialNum">–</div><div class="k">initial stock</div></div>
+      <div class="count" id="oversoldBox"><div class="v" id="oversoldNum">–</div><div class="k">oversold</div></div>
+    </div>
+    <ul class="checks" id="checks" aria-label="Consistency checks"></ul>
+
+    <div class="reset">
+      <h2>Restock the sale</h2>
+      <p class="sub">Deletes every order and sets the stock to the number below. Requires the admin token; the token is not saved.</p>
+      <form id="resetForm">
+        <label>Admin token<input type="password" id="adminToken" autocomplete="off" required></label>
+        <label>Stock<input type="number" id="resetStock" min="0" max="1000000" value="100" required></label>
+        <button class="btn ghost" type="submit">Restock</button>
+      </form>
+      <p class="msg" id="resetMsg" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- ================= System monitor ================= -->
+  <section class="panel" aria-labelledby="monTitle">
+    <div class="monitor-head">
+      <div>
+        <h2 id="monTitle">EC2 servers handling traffic</h2>
+        <p class="sub">Each server reports a heartbeat every few seconds. A server that misses three heartbeats is shown as offline.</p>
+      </div>
+      <div class="alive-count" id="aliveCount">–<small>online</small></div>
+    </div>
+
+    <div class="azs">
+      <div class="az a" id="az-a"><h3>us-east-1a<span id="az-a-n"></span></h3><div class="list"></div></div>
+      <div class="az b" id="az-b"><h3>us-east-1b<span id="az-b-n"></span></h3><div class="list"></div></div>
+    </div>
+    <div class="az x" id="az-x" hidden><h3>Other<span id="az-x-n"></span></h3><div class="list"></div></div>
+
+    <div class="chart-box">
+      <div class="chart-head">
+        <h2>Requests per second, all servers</h2>
+        <span class="v" id="rpsNow">–</span>
+      </div>
+      <canvas id="chart" width="900" height="240" aria-label="Requests per second over the last two minutes"></canvas>
+      <p class="sub">Last two minutes. Counts API traffic only; health checks and this page are excluded.</p>
+    </div>
+  </section>
+</main>
+
+<footer id="footer">Updates every second.</footer>
+
+<script>
+(() => {
+  "use strict";
+  const POLL_MS = 1000;
+  const GRID_MAX = 500;          // above this stock size, show a bar instead of squares
+  const HISTORY = 120;           // chart samples (2 minutes at 1 s)
+  const $ = (id) => document.getElementById(id);
+
+  let last = null, failures = 0, lastRequest = null, busy = false;
+  const seen = new Set();
+  const history = [];
+
+  const azClass = (az) => az === "us-east-1a" ? "a" : az === "us-east-1b" ? "b" : "x";
+  const shortId = (id) => id || "unknown";
+  const fmt = (n) => Number(n).toLocaleString("en-US");
+  const dur = (s) => {
+    s = Math.max(0, Math.round(s));
+    if (s < 60) return s + " s";
+    const m = Math.floor(s / 60);
+    return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+  };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "")
+                      : Date.now().toString(16) + Math.random().toString(16).slice(2));
+
+  // ---------------- polling ----------------
+  async function poll() {
+    try {
+      const r = await fetch("/api/dashboard?product_id=1", { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      failures = 0;
+      last = d;
+      render(d);
+      $("live").classList.remove("down");
+      $("liveText").textContent = "Live";
+      $("servedBy").innerHTML = "this update from <b>" + shortId(d.served_by.instance_id) + "</b>";
+    } catch (e) {
+      failures += 1;
+      $("live").classList.add("down");
+      $("liveText").textContent = "Can't reach the API (" + failures + " missed). Retrying.";
+      $("servedBy").textContent = "";
+    } finally {
+      $("footer").textContent = "Updates every second. Last update " + new Date().toLocaleTimeString() + ".";
+      setTimeout(poll, POLL_MS);
+    }
+  }
+
+  function azOf(instanceId) {
+    if (!last) return null;
+    const i = last.instances.find((x) => x.instance_id === instanceId);
+    return i ? i.az : null;
+  }
+
+  // ---------------- rendering ----------------
+  function render(d) {
+    $("productName").textContent = d.product.name;
+    $("price").textContent = "NT$ " + fmt(Math.round(d.product.price));
+    $("stockNum").textContent = fmt(d.remaining_stock);
+    $("sticker").classList.toggle("zero", d.remaining_stock === 0);
+    $("ordersNum").textContent = fmt(d.successful_orders);
+    $("initialNum").textContent = fmt(d.initial_stock);
+    $("oversoldNum").textContent = fmt(d.oversold);
+    $("oversoldBox").classList.toggle("bad", d.oversold > 0);
+    $("unsafeWrap").hidden = !d.unsafe_enabled;
+
+    renderUnits(d);
+    renderChecks(d);
+    renderInstances(d);
+    renderChart(d);
+  }
+
+  function renderUnits(d) {
+    const area = $("unitsArea");
+    const legend = $("legend");
+    const byAz = { a: 0, b: 0, x: 0 };
+    d.orders_by_instance.forEach((o) => { byAz[azClass(azOf(o.instance_id))] += o.orders; });
+
+    if (d.initial_stock > GRID_MAX) {
+      $("gridSub").textContent = "Stock is set to " + fmt(d.initial_stock) +
+        " for a load test, so a bar is shown instead of individual squares.";
+      const left = d.initial_stock ? (d.remaining_stock / d.initial_stock) * 100 : 0;
+      area.innerHTML = '<div class="bigstock" role="img" aria-label="' + left.toFixed(1) +
+        '% of stock left"><div style="width:' + left + '%"></div></div>';
+    } else {
+      $("gridSub").textContent = "Each square is one unit. Sold units are coloured by the availability zone of the EC2 server that sold it.";
+      const cells = [];
+      const order = [["a", byAz.a], ["b", byAz.b], ["x", byAz.x]];
+      for (const [cls, n] of order) for (let i = 0; i < n; i++) cells.push(cls);
+      let html = '<div class="units" role="img" aria-label="' + d.successful_orders + ' of ' +
+                 d.initial_stock + ' units sold">';
+      for (let i = 0; i < d.initial_stock; i++) html += '<div class="unit ' + (cells[i] || "") + '"></div>';
+      html += "</div>";
+      if (d.oversold > 0) {
+        html += '<p class="oversold-note">' + fmt(d.oversold) +
+                " more orders than units exist. These were oversold:</p><div class=\"overflow\">";
+        for (let i = 0; i < Math.min(d.oversold, 400); i++) html += '<div class="unit"></div>';
+        html += "</div>";
+      }
+      area.innerHTML = html;
+    }
+    legend.innerHTML =
+      '<span><i style="background:var(--az-a)"></i>sold in us-east-1a: ' + fmt(byAz.a) + "</span>" +
+      '<span><i style="background:var(--az-b)"></i>sold in us-east-1b: ' + fmt(byAz.b) + "</span>" +
+      (byAz.x ? '<span><i style="background:var(--az-x)"></i>other: ' + fmt(byAz.x) + "</span>" : "");
+  }
+
+  function renderChecks(d) {
+    const rows = [
+      [d.successful_orders <= d.initial_stock, "Orders never exceed the initial stock"],
+      [d.no_negative_stock, "Stock never goes below zero"],
+      [d.orders_plus_stock_equals_initial, "Orders + remaining stock = initial stock (" +
+        fmt(d.successful_orders) + " + " + fmt(d.remaining_stock) +
+        (d.orders_plus_stock_equals_initial ? " = " : " ≠ ") + fmt(d.initial_stock) + ")"],
+      [d.no_duplicate_orders, "No request ID produced two orders"],
+    ];
+    $("checks").innerHTML = rows.map(([ok, text]) =>
+      '<li><span class="mark ' + (ok ? "ok" : "bad") + '" aria-label="' + (ok ? "pass" : "fail") + '">' +
+      (ok ? "✓" : "✕") + "</span>" + text + "</li>").join("");
+  }
+
+  function renderInstances(d) {
+    const alive = d.instances.filter((i) => i.status === "alive");
+    $("aliveCount").innerHTML = alive.length + "<small>online</small>";
+    const maxRps = Math.max(5, ...d.instances.map((i) => i.rps));
+    const groups = { a: [], b: [], x: [] };
+    // Show online servers, plus servers that went offline in the last 2 minutes.
+    d.instances.filter((i) => i.status === "alive" || i.last_seen_s < 120)
+      .forEach((i) => groups[azClass(i.az)].push(i));
+
+    for (const k of ["a", "b", "x"]) {
+      const box = $("az-" + k);
+      const list = box.querySelector(".list");
+      const online = groups[k].filter((i) => i.status === "alive").length;
+      $("az-" + k + "-n").textContent = online + " online";
+      if (k === "x") box.hidden = groups.x.length === 0;
+      if (!groups[k].length) { list.innerHTML = '<p class="empty">No server in this zone.</p>'; continue; }
+      list.innerHTML = groups[k].map((i) => {
+        const fresh = !seen.has(i.instance_id);
+        seen.add(i.instance_id);
+        const meta = i.status === "alive"
+          ? "up " + dur(i.uptime_s) + ", " + fmt(i.requests_served) + " requests served"
+          : "offline, last heartbeat " + dur(i.last_seen_s) + " ago";
+        const w = i.status === "alive" ? Math.min(100, (i.rps / maxRps) * 100) : 0;
+        return '<div class="inst ' + (i.status === "alive" ? "" : "offline ") + (fresh && last ? "fresh" : "") + '">' +
+               '<div class="id">' + i.instance_id + "</div>" +
+               '<div class="meta">' + meta + "</div>" +
+               '<div class="rps"><div class="bar"><div style="width:' + w + '%"></div></div>' +
+               "<span>" + (i.status === "alive" ? i.rps.toFixed(1) : "0.0") + " req/s</span></div></div>";
+      }).join("");
+    }
+  }
+
+  function renderChart(d) {
+    const total = d.instances.filter((i) => i.status === "alive").reduce((s, i) => s + i.rps, 0);
+    history.push(total);
+    if (history.length > HISTORY) history.shift();
+    $("rpsNow").textContent = total.toFixed(1) + " req/s";
+
+    const c = $("chart"), ctx = c.getContext("2d");
+    const W = c.width, H = c.height, pad = 28;
+    ctx.clearRect(0, 0, W, H);
+    const max = Math.max(10, ...history) * 1.15;
+    ctx.strokeStyle = "#D3DAE2"; ctx.lineWidth = 1; ctx.fillStyle = "#5B6B80";
+    ctx.font = "20px Bahnschrift, 'Segoe UI', sans-serif";
+    for (let g = 0; g <= 2; g++) {
+      const y = H - pad - (g / 2) * (H - pad * 1.6);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      ctx.fillText(Math.round((g / 2) * max), 4, y - 4);
+    }
+    if (history.length < 2) return;
+    const step = W / (HISTORY - 1);
+    const x0 = W - (history.length - 1) * step;
+    ctx.beginPath();
+    history.forEach((v, i) => {
+      const x = x0 + i * step, y = H - pad - (v / max) * (H - pad * 1.6);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.strokeStyle = "#1B2A41"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.lineTo(W, H - pad); ctx.lineTo(x0, H - pad); ctx.closePath();
+    ctx.fillStyle = "rgba(27,42,65,.08)"; ctx.fill();
+  }
+
+  // ---------------- buying ----------------
+  function showReceipt(kind, title, detail) {
+    const r = $("receipt");
+    r.className = "receipt " + kind;
+    r.innerHTML = "<strong>" + title + '</strong><span class="detail">' + detail + "</span>";
+  }
+
+  async function send(requestId) {
+    if (busy) return;
+    busy = true;
+    $("buyBtn").disabled = true; $("resendBtn").disabled = true;
+    const endpoint = $("unsafeToggle").checked ? "/api/buy-unsafe" : "/api/buy";
+    const t0 = performance.now();
+    try {
+      const r = await fetch(endpoint, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: requestId, user_id: "demo-page", product_id: 1 }),
+      });
+      const d = await r.json().catch(() => ({}));
+      const ms = Math.round(performance.now() - t0);
+      const az = azOf(d.instance_id);
+      const where = (d.instance_id || "an unknown server") + (az ? " in " + az : "");
+      if (d.result === "success") {
+        showReceipt("success", "Order #" + d.order_id + " confirmed",
+          "Handled by " + where + ". Round trip " + ms + " ms." +
+          (endpoint.includes("unsafe") ? " Sent to the unsafe endpoint." : ""));
+      } else if (d.result === "duplicate") {
+        showReceipt("duplicate", "Already ordered, no new order created",
+          "This request ID was used before" + (d.order_id ? " for order #" + d.order_id : "") +
+          ". Handled by " + where + ".");
+      } else if (d.result === "sold_out") {
+        showReceipt("sold_out", "Sold out", "Stock reached zero before this request arrived. Handled by " + where + ".");
+      } else if (r.status === 503) {
+        showReceipt("error", "The database is busy", "The order was not placed. Press Buy now to try again.");
+      } else {
+        showReceipt("error", "The order was not placed",
+          "The server answered HTTP " + r.status + (d.message ? ": " + d.message : "") + ".");
+      }
+      lastRequest = requestId;
+    } catch (e) {
+      showReceipt("error", "Can't reach the API", "Check that the load balancer is running, then try again.");
+    } finally {
+      busy = false;
+      $("buyBtn").disabled = false;
+      $("resendBtn").disabled = !lastRequest;
+    }
+  }
+
+  $("resetForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const msg = $("resetMsg");
+    const stock = parseInt($("resetStock").value, 10);
+    try {
+      const r = await fetch("/admin/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Token": $("adminToken").value },
+        body: JSON.stringify({ product_id: 1, stock }),
+      });
+      if (r.ok) {
+        msg.className = "msg ok";
+        msg.textContent = "Restocked to " + fmt(stock) + " units. All orders were deleted.";
+        $("adminToken").value = "";   // clear the token after a successful restock
+        lastRequest = null; $("resendBtn").disabled = true;
+      } else if (r.status === 403) {
+        msg.className = "msg bad";
+        msg.textContent = "The admin token is wrong. Check the ADMIN_TOKEN value set on the server.";
+      } else {
+        msg.className = "msg bad";
+        msg.textContent = "Restock failed with HTTP " + r.status + ".";
+      }
+    } catch (e) {
+      msg.className = "msg bad";
+      msg.textContent = "Can't reach the API. Check that the server is running.";
+    }
+  });
+
+  $("buyBtn").addEventListener("click", () => send(uuid()));
+  $("resendBtn").addEventListener("click", () => lastRequest && send(lastRequest));
+
+  poll();
+})();
+</script>
+</body>
+</html>
